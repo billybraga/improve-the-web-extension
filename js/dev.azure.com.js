@@ -1129,10 +1129,35 @@ if (!window.__itwLoaded) {
         return best;
     }
 
+    // Chrome's thin scrollbars (scrollbar-width: thin) only hit the thumb in the middle of the bar: on the last pixels,
+    // at the edge of the screen, it isn't highlighted and a drag selects text. Pressed at the height of the thumb,
+    // the whole width of the bar is dragged like the thumb. Above or below the thumb, Chrome still pages.
+
+    function getScrollbarScroller(x, y, target, onThumbOnly) {
+        if (!(target instanceof HTMLElement) || target.scrollHeight <= target.clientHeight + 1) {
+            return null;
+        }
+        const rect = target.getBoundingClientRect();
+        const barLeft = rect.left + target.clientLeft + target.clientWidth;
+        if (target.offsetWidth - target.clientWidth - 2 * target.clientLeft <= 0 || x < barLeft || x > rect.right) {
+            return null; // no vertical scrollbar, or not on it
+        }
+        if (onThumbOnly) {
+            const trackTop = rect.top + target.clientTop;
+            const thumbTop = trackTop + target.scrollTop / target.scrollHeight * target.clientHeight;
+            const thumbHeight = Math.max(target.clientHeight * target.clientHeight / target.scrollHeight, 20);
+            if (y < thumbTop - 2 || y > thumbTop + thumbHeight + 2) {
+                return null;
+            }
+        }
+        return target;
+    }
+
     function registerScrollGutter() {
         let hovered = null;
         document.addEventListener('mousemove', e => {
-            const scroller = e.buttons ? hovered : getGutterScroller(e.clientX, e.clientY, e.target);
+            const scroller = e.buttons ? hovered
+                : getGutterScroller(e.clientX, e.clientY, e.target) ?? getScrollbarScroller(e.clientX, e.clientY, e.target, false);
             if (scroller !== hovered) {
                 hovered?.classList.remove('itw-gutter-hover');
                 scroller?.classList.add('itw-gutter-hover');
@@ -1144,11 +1169,13 @@ if (!window.__itwLoaded) {
             if (e.button !== 0) {
                 return;
             }
-            const scroller = getGutterScroller(e.clientX, e.clientY, e.target);
+            const scroller = getGutterScroller(e.clientX, e.clientY, e.target)
+                ?? getScrollbarScroller(e.clientX, e.clientY, e.target, true);
             if (!scroller) {
                 return;
             }
             e.preventDefault(); // no text selection
+            e.stopPropagation(); // nor the page's own handlers (e.g. a click on a row)
             const startY = e.clientY;
             const startTop = scroller.scrollTop;
             // like the thumb: moving the mouse by the track height scrolls the whole content

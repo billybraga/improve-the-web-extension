@@ -724,7 +724,7 @@ body.itw-dashboard-active .suite-me-page-tabbar > :not(.bolt-tabbar-tabs, #itw-d
     user-select: all;
 }
 
-/* The area at the right of the centered column acts as the page's scrollbar (js): show the scrollbar while it's hovered */
-.custom-scrollbar.itw-gutter-hover {
+/* The scrollbar, or the area at the right of the centered column that acts as it (js), is hovered: show the scrollbar */
+.itw-gutter-hover {
     scrollbar-color: rgba(0, 0, 0, 0.45) transparent !important;
 }
