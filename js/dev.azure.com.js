@@ -1044,6 +1044,7 @@ if (!window.__itwLoaded) {
 
     // ---- Parent of the work items linked to a PR ----
     // Shows the parent (e.g. the user story of a task) under each linked work item, with a button to copy its ID.
+    // The linked work item itself also gets a button to copy its ID, next to its link.
 
     const workItemParents = new Map(); // id -> promise of { id, type, title, url } or null
 
@@ -1079,6 +1080,11 @@ if (!window.__itwLoaded) {
             }
             cell.dataset.itwParentOf = id; // the row can be reused by React for another work item
             cell.querySelector('.itw-wi-parent')?.remove();
+            cell.querySelector('.itw-wi-self-copy')?.remove();
+            // copy button of the linked work item itself, next to its link
+            const selfCopy = createCopyButton(id);
+            selfCopy.classList.add('itw-wi-self-copy');
+            link.after(selfCopy);
             getWorkItemParent(id).then(parent => {
                 if (!parent || cell.dataset.itwParentOf !== id || cell.querySelector('.itw-wi-parent')) {
                     return;
@@ -1087,21 +1093,35 @@ if (!window.__itwLoaded) {
                 line.className = 'itw-wi-parent bolt-table-two-line-cell-item flex-row flex-center secondary-text';
                 line.innerHTML = `<span class="itw-wi-parent-label">${escapeHtml(parent.type)}</span>
                     <span class="itw-wi-parent-id" title="Click to select">${parent.id}</span>
-                    <button type="button" class="itw-wi-parent-copy" title="Copy ${parent.id}">⧉</button>
                     <a class="itw-wi-parent-link" href="${parent.url}" title="${escapeHtml(parent.title)}">${escapeHtml(parent.title)}</a>`;
-                // the row opens the work item on click: keep the mouse for selecting the ID, the link and the button
-                for (const type of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown']) {
-                    line.addEventListener(type, e => e.stopPropagation());
-                }
-                const button = line.querySelector('button');
-                button.addEventListener('click', async () => {
-                    await navigator.clipboard.writeText(String(parent.id));
-                    button.textContent = '✓';
-                    setTimeout(() => button.textContent = '⧉', 1500);
-                });
+                line.querySelector('.itw-wi-parent-link').before(createCopyButton(parent.id));
+                stopRowEvents(line);
                 cell.appendChild(line);
             }, e => console.warn('itw: parent of work item', id, e));
         }
+    }
+
+    // the row opens the work item on click: keep the mouse for selecting the ID, the link and the button
+    function stopRowEvents(elem) {
+        for (const type of ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'keydown']) {
+            elem.addEventListener(type, e => e.stopPropagation());
+        }
+    }
+
+    function createCopyButton(id) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'itw-wi-copy';
+        button.title = `Copy ${id}`;
+        button.textContent = '⧉';
+        stopRowEvents(button);
+        button.addEventListener('click', async e => {
+            e.preventDefault();
+            await navigator.clipboard.writeText(String(id));
+            button.textContent = '✓';
+            setTimeout(() => button.textContent = '⧉', 1500);
+        });
+        return button;
     }
 
     // ---- Scrollbar of the pages shown in the centered column (css: normal width) ----

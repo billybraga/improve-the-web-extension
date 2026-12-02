@@ -115,7 +115,8 @@ ul.responsive-tags-list.work-item-grid-tags li.tag-item {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.itw-wi-parent-copy {
+/* copy buttons of the linked work item and of its parent */
+.itw-wi-copy {
     flex-shrink: 0;
     border: none;
     background: none;
@@ -126,10 +127,10 @@ ul.responsive-tags-list.work-item-grid-tags li.tag-item {
     font-size: 18px;
     line-height: 1;
 }
-.itw-wi-parent-copy:hover {
+.itw-wi-copy:hover {
     background: rgba(0, 0, 0, 0.06);
 }
-.itw-wi-parent-copy:hover {
+.itw-wi-copy:hover {
     color: var(--communication-foreground, #0078d4);
 }
 
