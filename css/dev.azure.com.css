@@ -134,6 +134,18 @@ ul.responsive-tags-list.work-item-grid-tags li.tag-item {
     color: var(--communication-foreground, #0078d4);
 }
 
+/* PR description: the tables take the whole width of the card, the text keeps its 800px for reading */
+.repos-pr-description {
+    max-width: none !important;
+}
+.repos-pr-description .markdown-content > :not(table) {
+    max-width: 800px;
+}
+.repos-pr-description .markdown-content > table {
+    display: table;
+    width: 100%;
+}
+
 /* Markdown diffs of the PR view that shows several files: wrap the long lines (the class is set by js) */
 .itw-wrap-lines .repos-summary-diff-blocks {
     width: 100%;
