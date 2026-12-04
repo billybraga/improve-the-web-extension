@@ -45,6 +45,10 @@
         {
             "matches": ["https://www.google.com/*"],
             "css": ["css/www.google.com.css"]
+        },
+        {
+            "matches": ["https://*.sharepoint.com/*"],
+            "js": ["js/sharepoint.com.js"]
         }
     ],
     "web_accessible_resources": [
