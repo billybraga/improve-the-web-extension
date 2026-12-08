@@ -23,7 +23,8 @@ if (!window.__itwLoaded) {
     setInterval(ensureDashboardTab, 300);
     setInterval(highlightSummaryDiffs, 500);
     setInterval(showLinkedWorkItemParents, 500);
-    setInterval(wrapMarkdownDiffs, 500);
+    setInterval(wrapDiffs, 500);
+    setInterval(wrapMonacoDiffs, 500);
     registerScrollGutter();
     registerHotKeys();
 
@@ -1212,18 +1213,18 @@ if (!window.__itwLoaded) {
         }, true);
     }
 
-    // ---- Line wrapping of the Markdown diffs in the PR view that shows several files ----
-    // Prose has long lines. They are wrapped (css: .itw-wrap-lines), and in the side-by-side view
-    // the rows of both sides get the same height, so the lines stay facing each other.
+    // ---- Line wrapping of the diffs in the PR view that shows several files ----
+    // Side-by-side diffs (any file) and Markdown diffs (prose has long lines) are wrapped (css: .itw-wrap-lines),
+    // and in the side-by-side view the rows of both sides get the same height, so the lines stay facing each other.
 
-    function wrapMarkdownDiffs() {
+    function wrapDiffs() {
         for (const card of document.querySelectorAll('.repos-summary-header')) {
             const sides = [...card.querySelectorAll('.repos-summary-diff-container')];
             if (!sides.length) {
                 continue;
             }
             const path = card.querySelector('.text-ellipsis.margin-right-4 > .secondary-text')?.textContent ?? '';
-            if (!/\.(md|markdown)$/i.test(path.trim())) {
+            if (sides.length !== 2 && !/\.(md|markdown)$/i.test(path.trim())) {
                 continue;
             }
             card.classList.add('itw-wrap-lines');
@@ -1238,6 +1239,17 @@ if (!window.__itwLoaded) {
             }
             card.__itwWrapSignature = signature;
             alignDiffSides(rows);
+        }
+    }
+
+    /** The single file view's diffs (Monaco): word wrap, in the side-by-side view too */
+    function wrapMonacoDiffs() {
+        for (const editor of window.monaco?.editor?.getDiffEditors?.() ?? []) {
+            if (editor.__itwWrapped) {
+                continue;
+            }
+            editor.__itwWrapped = true;
+            editor.updateOptions({ wordWrap: 'on', diffWordWrap: 'on' });
         }
     }
 
@@ -1398,6 +1410,17 @@ if (!window.__itwLoaded) {
             [NUMBER, 'number'],
             [keywordsRegex('and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return self True try while with yield'), 'keyword'],
         ]),
+        terraform: makeLanguage([
+            [/(?:#|\/\/).*/, 'comment'],
+            [BLOCK_COMMENT, 'comment'],
+            [/"(?:[^"\\\n]|\\.)*"/, 'string'],
+            [/<<-?\w+/, 'meta'],
+            [/(?<!\.)\b(?:var|local|module|data|each|count|path|self|terraform)\.[\w-]+/, 'variable'],
+            [/^[ \t]*[\w-]+(?=[ \t]*=(?!=))/, 'key'],
+            [keywordsRegex('resource data variable output locals module provider terraform backend required_providers moved import removed check dynamic content lifecycle for in if true false null'), 'keyword'],
+            [/\b(?:string|number|bool|list|map|set|object|tuple|any|optional)\b(?=\s*[()\n,}\]]|$)/, 'type'],
+            [NUMBER, 'number'],
+        ]),
     };
 
     const HIGHLIGHT_EXTENSIONS = {
@@ -1412,6 +1435,7 @@ if (!window.__itwLoaded) {
         sql: 'sql',
         sh: 'shell', bash: 'shell', zsh: 'shell', ps1: 'shell', psm1: 'shell',
         py: 'python',
+        tf: 'terraform', tfvars: 'terraform', hcl: 'terraform',
     };
 
     function getHighlightLanguage(path) {
