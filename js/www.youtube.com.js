@@ -168,7 +168,15 @@ if (!window.__itwLoaded) {
                     return;
                 }
             };
-            node.appendChild(deleteButton);
+            // Left of the thumbnail: before the #content block (thumbnail + title), after the drag handle.
+            deleteButton.style.alignSelf = 'center';
+            deleteButton.style.marginRight = '8px';
+            const content = node.querySelector(':scope > #content');
+            if (content) {
+                node.insertBefore(deleteButton, content);
+            } else {
+                node.prepend(deleteButton);
+            }
         }
     }
 }
