@@ -90,7 +90,8 @@ ul.responsive-tags-list.work-item-grid-tags li.tag-item {
     margin-bottom: 0 !important;
 }
 
-.work-item-form-header .bolt-clipboard-button.invisible {
+.work-item-form-header .bolt-clipboard-button.invisible,
+.repos-pr-title-row .repos-pr-title-clipboard-button {
     visibility: visible !important;
 }
 
@@ -455,9 +456,27 @@ body.itw-dashboard-active .suite-me-page-tabbar > :not(.bolt-tabbar-tabs, #itw-d
         width: 90%;
     }
 
-    .work-item-form-page > .flex-row:first-child {
+    /* the row of the title (not the "Back to Work Items" bar, first when the work item is opened from a list) */
+    .work-item-form-page > .flex-row:has(> .work-item-form-header) {
         padding-left: var(--header-left-width);
         padding-right: 0;
+    }
+
+    /* "Back to Work Items" bar: a fixed height, so the subheader (absolute, at the top) can be moved below it */
+    .work-item-form-page > .work-item-form-nav-bar {
+        box-sizing: border-box;
+        flex: 0 0 var(--itw-wi-nav-bar-height);
+        height: var(--itw-wi-nav-bar-height);
+        margin: 0;
+        padding: 0 8px;
+    }
+
+    .work-item-form-page {
+        --itw-wi-nav-bar-height: 48px;
+    }
+
+    .work-item-form-page:has(> .work-item-form-nav-bar) .work-item-form-subheader {
+        top: var(--itw-wi-nav-bar-height);
     }
 
     .work-item-form-subheader {

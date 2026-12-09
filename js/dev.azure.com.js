@@ -24,6 +24,8 @@ if (!window.__itwLoaded) {
     setInterval(highlightSummaryDiffs, 500);
     setInterval(showLinkedWorkItemParents, 500);
     setInterval(wrapDiffs, 500);
+    const monacoDiffEditors = new Set();
+    hookMonaco();
     setInterval(wrapMonacoDiffs, 500);
     registerScrollGutter();
     registerHotKeys();
@@ -1242,14 +1244,61 @@ if (!window.__itwLoaded) {
         }
     }
 
-    /** The single file view's diffs (Monaco): word wrap, in the side-by-side view too */
+    /**
+     * ADO's Monaco is old: no monaco.editor.getDiffEditors(), and it creates its diff editors with wordWrap: 'off'.
+     * createDiffEditor is wrapped to force the wrapping and keep the editors. Monaco loads late (the Files tab),
+     * so window.monaco is caught when it is set, and on every tick in case it was replaced.
+     */
+    function hookMonaco() {
+        if (window.monaco) {
+            patchMonaco(window.monaco);
+            return;
+        }
+        let value;
+        try {
+            Object.defineProperty(window, 'monaco', {
+                configurable: true,
+                enumerable: true,
+                get: () => value,
+                set: v => {
+                    value = v;
+                    patchMonaco(v);
+                }
+            });
+        } catch (e) {
+            console.log('itw: cannot watch window.monaco', e);
+        }
+    }
+
+    function patchMonaco(monaco) {
+        const api = monaco?.editor;
+        if (!api?.createDiffEditor || api.__itwPatched) {
+            return;
+        }
+        api.__itwPatched = true;
+        const createDiffEditor = api.createDiffEditor;
+        api.createDiffEditor = function (element, options, ...rest) {
+            const editor = createDiffEditor.call(this, element, { ...options, wordWrap: 'on', diffWordWrap: 'on' }, ...rest);
+            monacoDiffEditors.add(editor);
+            editor.onDidDispose?.(() => monacoDiffEditors.delete(editor));
+            return editor;
+        };
+    }
+
+    /**
+     * The single file view's diffs (Monaco): word wrap, in the side-by-side view too.
+     * Checked on every tick, not once per editor: ADO can set the options again.
+     */
     function wrapMonacoDiffs() {
-        for (const editor of window.monaco?.editor?.getDiffEditors?.() ?? []) {
-            if (editor.__itwWrapped) {
+        patchMonaco(window.monaco);
+        const editors = new Set([...(window.monaco?.editor?.getDiffEditors?.() ?? []), ...monacoDiffEditors]);
+        for (const editor of editors) {
+            const inner = [editor.getOriginalEditor?.(), editor.getModifiedEditor?.()];
+            if (inner.every(e => e?.getRawOptions?.().wordWrap === 'on')) {
                 continue;
             }
-            editor.__itwWrapped = true;
             editor.updateOptions({ wordWrap: 'on', diffWordWrap: 'on' });
+            inner.forEach(e => e?.updateOptions?.({ wordWrap: 'on' }));
         }
     }
 
