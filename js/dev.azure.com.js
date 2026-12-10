@@ -24,6 +24,7 @@ if (!window.__itwLoaded) {
     setInterval(highlightSummaryDiffs, 500);
     setInterval(showLinkedWorkItemParents, 500);
     setInterval(wrapDiffs, 500);
+    setInterval(previewNewMarkdownFiles, 500);
     const monacoDiffEditors = new Set();
     hookMonaco();
     setInterval(wrapMonacoDiffs, 500);
@@ -1242,6 +1243,242 @@ if (!window.__itwLoaded) {
             card.__itwWrapSignature = signature;
             alignDiffSides(rows);
         }
+    }
+
+    // ---- Preview of the new Markdown files in the PR view that shows several files ----
+    // A new file has nothing to compare: its rendered Markdown is shown instead of the diff, with a button to switch.
+
+    function previewNewMarkdownFiles() {
+        for (const card of document.querySelectorAll('.repos-summary-header')) {
+            const path = card.querySelector('.text-ellipsis.margin-right-4 > .secondary-text')?.textContent?.trim() ?? '';
+            if (!/\.(md|markdown)$/i.test(path)) {
+                continue;
+            }
+            const containers = card.querySelectorAll('.repos-summary-diff-container');
+            if (containers.length !== 1) {
+                continue;
+            }
+            const container = containers[0];
+            const lines = [...container.querySelectorAll('.repos-line-content:not(.filler):not(.v-align-middle)')];
+            // New file: only added lines, numbered from 1 without gaps (nothing collapsed)
+            if (!lines.length || lines.some((line, i) => line.dataset.oline || +line.dataset.mline !== i + 1)) {
+                card.classList.remove('itw-md-preview-on');
+                card.__itwMdPreview?.remove();
+                continue;
+            }
+
+            let preview = card.__itwMdPreview;
+            if (!preview) {
+                preview = document.createElement('div');
+                preview.className = 'itw-md-preview';
+                preview.innerHTML = '<div class="itw-md-preview-bar"><button type="button" class="itw-md-preview-toggle"></button></div>'
+                    + '<div class="itw-md-preview-content markdown-content"></div>';
+                stopRowEvents(preview);
+                preview.querySelector('button').addEventListener('click', () => {
+                    card.__itwMdShowDiff = !card.__itwMdShowDiff;
+                    updateMarkdownPreviewMode(card);
+                });
+                card.__itwMdPreview = preview;
+            }
+            if (!preview.isConnected || preview.nextElementSibling !== container) {
+                container.before(preview);
+            }
+            updateMarkdownPreviewMode(card);
+
+            const blocks = getDiffCodeBlocks(container);
+            const text = blocks.map(b => b.text).join('\n');
+            if (preview.__itwText !== text) {
+                preview.__itwText = text;
+                preview.querySelector('.itw-md-preview-content').innerHTML = renderMarkdown(text);
+            }
+        }
+    }
+
+    function updateMarkdownPreviewMode(card) {
+        const showDiff = !!card.__itwMdShowDiff;
+        card.classList.toggle('itw-md-preview-on', !showDiff);
+        const button = card.__itwMdPreview.querySelector('button');
+        const label = showDiff ? 'Preview' : 'Show the diff';
+        if (button.textContent !== label) {
+            button.textContent = label;
+        }
+    }
+
+    /**
+     * A small Markdown renderer (CommonMark/GFM subset: headings, paragraphs, lists and tasks, code, quotes, tables,
+     * rules, emphasis, links, images). Everything is escaped; only http(s), mailto and anchor links are kept.
+     */
+    function renderMarkdown(text) {
+        return renderMarkdownBlocks(text.replace(/\t/g, '    ').split('\n'), false);
+    }
+
+    const MD_FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)/;
+    const MD_HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+    const MD_RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+    const MD_QUOTE = /^ {0,3}> ?/;
+    const MD_LIST_ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/;
+    const MD_TABLE_DELIMITER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+    function isMarkdownBlockStart(lines, i) {
+        const line = lines[i];
+        return MD_FENCE.test(line) || MD_HEADING.test(line) || MD_RULE.test(line) || MD_QUOTE.test(line)
+            || MD_LIST_ITEM.test(line) || isMarkdownTableStart(lines, i);
+    }
+
+    function isMarkdownTableStart(lines, i) {
+        return lines[i].includes('|') && i + 1 < lines.length && lines[i + 1].includes('-') && MD_TABLE_DELIMITER.test(lines[i + 1]);
+    }
+
+    function renderMarkdownBlocks(lines, tight) {
+        let html = '';
+        let i = 0;
+        while (i < lines.length) {
+            const line = lines[i];
+            let match;
+            if (!line.trim()) {
+                i++;
+            } else if ((match = line.match(MD_FENCE))) {
+                const fence = match[1];
+                const code = [];
+                for (i++; i < lines.length && !new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(lines[i]); i++) {
+                    code.push(lines[i]);
+                }
+                i++;
+                html += `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
+            } else if ((match = line.match(MD_HEADING))) {
+                const level = match[1].length;
+                html += `<h${level}>${renderMarkdownInline(match[2] ?? '')}</h${level}>`;
+                i++;
+            } else if (MD_RULE.test(line)) {
+                html += '<hr>';
+                i++;
+            } else if (MD_QUOTE.test(line)) {
+                const quote = [];
+                for (; i < lines.length && lines[i].trim() && (MD_QUOTE.test(lines[i]) || !isMarkdownBlockStart(lines, i)); i++) {
+                    quote.push(lines[i].replace(MD_QUOTE, ''));
+                }
+                html += `<blockquote>${renderMarkdownBlocks(quote, false)}</blockquote>`;
+            } else if (MD_LIST_ITEM.test(line)) {
+                ({ html: match, next: i } = renderMarkdownList(lines, i));
+                html += match;
+            } else if (isMarkdownTableStart(lines, i)) {
+                const splitRow = row => row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+                const aligns = splitRow(lines[i + 1]).map(c => c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : '');
+                const cell = (tag, content, col) => `<${tag}${aligns[col] ? ` style="text-align:${aligns[col]}"` : ''}>${renderMarkdownInline(content ?? '')}</${tag}>`;
+                const header = splitRow(line);
+                html += `<table><thead><tr>${header.map((c, col) => cell('th', c, col)).join('')}</tr></thead><tbody>`;
+                for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i++) {
+                    const cells = splitRow(lines[i]);
+                    html += `<tr>${header.map((_, col) => cell('td', cells[col], col)).join('')}</tr>`;
+                }
+                html += '</tbody></table>';
+            } else {
+                const paragraph = [line];
+                for (i++; i < lines.length && lines[i].trim() && !isMarkdownBlockStart(lines, i); i++) {
+                    paragraph.push(lines[i]);
+                }
+                // The trailing spaces are kept for the line breaks (2 spaces)
+                const content = renderMarkdownInline(paragraph.map(l => l.trimStart()).join('\n').trimEnd());
+                html += tight ? content : `<p>${content}</p>`;
+            }
+        }
+        return html;
+    }
+
+    function renderMarkdownList(lines, start) {
+        const first = lines[start].match(MD_LIST_ITEM);
+        const ordered = /\d/.test(first[2]);
+        const marker = first[2].slice(-1);
+        const items = [];
+        let loose = false;
+        let i = start;
+        let match;
+        let sawBlank = false;
+        while (i < lines.length && (match = lines[i].match(MD_LIST_ITEM)) && /\d/.test(match[2]) === ordered && match[2].endsWith(marker)) {
+            if (sawBlank) {
+                loose = true; // Blank line between two items
+            }
+            // The content starts after the marker and its spaces (one space when there are more than 4: indented code)
+            const spaces = match[3].length;
+            const indent = match[1].length + match[2].length + (spaces >= 1 && spaces <= 4 ? spaces : 1);
+            const itemLines = [lines[i].slice(match[0].length)];
+            sawBlank = false;
+            for (i++; i < lines.length; i++) {
+                const line = lines[i];
+                const lineIndent = line.match(/^ */)[0].length;
+                if (!line.trim()) {
+                    itemLines.push('');
+                    sawBlank = true;
+                } else if (lineIndent >= indent) {
+                    if (sawBlank) {
+                        loose = true;
+                    }
+                    itemLines.push(line.slice(indent));
+                    sawBlank = false;
+                } else if (!sawBlank && !isMarkdownBlockStart(lines, i) && itemLines[itemLines.length - 1].trim()) {
+                    itemLines.push(line.trim()); // Lazy continuation of the paragraph
+                } else {
+                    break;
+                }
+            }
+            while (itemLines.length && !itemLines[itemLines.length - 1].trim()) {
+                itemLines.pop();
+            }
+            items.push(itemLines);
+        }
+
+        const tag = ordered ? 'ol' : 'ul';
+        const startNumber = ordered ? parseInt(first[2], 10) : 1;
+        let html = `<${tag}${startNumber !== 1 ? ` start="${startNumber}"` : ''}>`;
+        for (const itemLines of items) {
+            const task = itemLines[0].match(/^\[([ xX])\]\s+/);
+            if (task) {
+                itemLines[0] = itemLines[0].slice(task[0].length);
+            }
+            const checkbox = task ? `<input type="checkbox" disabled${task[1] !== ' ' ? ' checked' : ''}> ` : '';
+            html += `<li${task ? ' class="itw-md-task"' : ''}>${checkbox}${renderMarkdownBlocks(itemLines, !loose)}</li>`;
+        }
+        return { html: `${html}</${tag}>`, next: i };
+    }
+
+    /** tokens: the HTML already rendered, put back in place of \u0000index\u0000 at the end (shared with the link labels) */
+    function renderMarkdownInline(text, tokens) {
+        const isRoot = !tokens;
+        tokens ??= [];
+        const keep = html => `\u0000${tokens.push(html) - 1}\u0000`;
+        const safeUrl = url => /^(https?:|mailto:|#)/i.test(url) ? url : null;
+        const link = (label, url, title) => {
+            const href = safeUrl(url);
+            const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+            const target = href?.startsWith('#') ? '' : ' target="_blank" rel="noopener noreferrer"';
+            return href ? `<a href="${escapeHtml(href)}"${titleAttr}${target}>${label}</a>` : `<span class="itw-md-link"${titleAttr}>${label}</span>`;
+        };
+
+        // Code spans first: nothing is interpreted inside them
+        text = text.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, __, code) => keep(`<code>${escapeHtml(code.replace(/\n/g, ' ').replace(/^ (.*) $/, '$1'))}</code>`));
+        // Backslash escapes
+        text = text.replace(/\\([!-/:-@[-`{-~])/g, (_, c) => keep(escapeHtml(c)));
+        // Images and links (their text is Markdown too)
+        text = text.replace(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (_, alt, url, title) =>
+            keep(safeUrl(url) && !url.startsWith('#') ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ''}>` : `<span class="itw-md-link">[${escapeHtml(alt)}]</span>`));
+        text = text.replace(/\[((?:[^\[\]]|\[[^\]]*\])+)\]\(\s*<?([^\s)>]*)>?(?:\s+"([^"]*)")?\s*\)/g, (_, label, url, title) =>
+            keep(link(renderMarkdownInline(label, tokens), url, title)));
+        // Autolinks: <https://...> and bare URLs
+        text = text.replace(/<((?:https?|mailto):[^\s<>]+)>/gi, (_, url) => keep(link(escapeHtml(url), url)));
+        text = text.replace(/\bhttps?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]*_~]/gi, url => keep(link(escapeHtml(url), url)));
+
+        text = escapeHtml(text)
+            .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '<strong>$2</strong>')
+            .replace(/(?<![\w*])\*(?=[^\s*])([\s\S]*?[^\s*])\*(?!\*)/g, '<em>$1</em>')
+            .replace(/(?<![\w_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![\w_])/g, '<em>$1</em>')
+            .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
+            .replace(/(?: {2,}|\\)\n/g, '<br>\n');
+
+        // A link's label holds the tokens of its code spans: restore until nothing is left
+        while (isRoot && text.includes('\u0000')) {
+            text = text.replace(/\u0000(\d+)\u0000/g, (_, index) => tokens[+index]);
+        }
+        return text;
     }
 
     /**
