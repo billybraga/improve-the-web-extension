@@ -54,6 +54,13 @@ span.bright {
     --header-height: 125px;
 }
 
+/* just above the wide breakpoint, half the width is too little for the title: give the title header more room */
+@media only screen and (min-width: 1800px) and (max-width: 2300px) {
+    :root {
+        --header-left-width: 42%;
+    }
+}
+
 .region-header, .region-header-menubar {
     border-top: 1px solid rgba(0, 0, 0, .08);
 }
