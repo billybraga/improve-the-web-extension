@@ -332,6 +332,15 @@ if (!window.__itwLoaded) {
     }
 
     function registerHotKeys() {
+        // Ctrl+S in a PR or work item comment does nothing (not the browser's "Save page", nor saving the work item)
+        document.addEventListener('keydown', e => {
+            if (e.key.toLowerCase() !== 's' || !e.ctrlKey || e.altKey || !getCommentPostButton(e.target)) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
+
         // Ctrl+Enter in a PR or work item comment posts it
         document.addEventListener('keydown', e => {
             if (e.key !== 'Enter' || !e.ctrlKey || e.shiftKey || e.altKey) {
@@ -355,6 +364,10 @@ if (!window.__itwLoaded) {
 
         document.addEventListener('keyup', e => {
             if (e.key !== 's' || !e.ctrlKey || e.shiftKey) {
+                return;
+            }
+
+            if (getCommentPostButton(e.target)) {
                 return;
             }
 
