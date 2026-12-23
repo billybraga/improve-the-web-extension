@@ -50,14 +50,16 @@ span.bright {
 }
 
 :root {
-    --header-left-width: 50%;
+    /* share of the page width left of the title header (a number, so the grid below can use it too) */
+    --header-left: 0.5;
+    --header-left-width: calc(var(--header-left) * 100%);
     --header-height: 125px;
 }
 
 /* just above the wide breakpoint, half the width is too little for the title: give the title header more room */
 @media only screen and (min-width: 1800px) and (max-width: 2300px) {
     :root {
-        --header-left-width: 42%;
+        --header-left: 0.42;
     }
 }
 
@@ -574,9 +576,10 @@ body.itw-dashboard-active .suite-me-page-tabbar > :not(.bolt-tabbar-tabs, #itw-d
         height: var(--header-height);
     }
 
-    /* Description and comments on the right */
-    .work-item-grid-ff-enabled.work-item-form-tab.first-column-wide {
-        grid-template-columns: minmax(40%, 50%) 1fr !important;
+    /* Description and comments on the right, starting where the title starts: the grid is 24px narrower than
+       the page (12px margins), and the title is 10px right of the header's padding while the columns have a 16px gap */
+    .work-item-grid.work-item-form-tab.first-column-wide {
+        grid-template-columns: calc(var(--header-left) * (100% + 24px) - 18px) 1fr !important;
     }
 
     .work-item-form-first-section {
