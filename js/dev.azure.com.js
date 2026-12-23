@@ -332,9 +332,9 @@ if (!window.__itwLoaded) {
     }
 
     function registerHotKeys() {
-        // Ctrl+S or Ctrl+Enter in a PR or work item comment posts it
+        // Ctrl+Enter in a PR or work item comment posts it
         document.addEventListener('keydown', e => {
-            if ((e.key !== 's' && e.key !== 'Enter') || !e.ctrlKey || e.shiftKey || e.altKey) {
+            if (e.key !== 'Enter' || !e.ctrlKey || e.shiftKey || e.altKey) {
                 return;
             }
 
@@ -355,10 +355,6 @@ if (!window.__itwLoaded) {
 
         document.addEventListener('keyup', e => {
             if (e.key !== 's' || !e.ctrlKey || e.shiftKey) {
-                return;
-            }
-
-            if (getCommentPostButton(e.target)) {
                 return;
             }
 
@@ -1546,9 +1542,11 @@ if (!window.__itwLoaded) {
      */
     function alignDiffSides(rows) {
         rows.flat().forEach(row => row.style.height = '');
+        // A row without line content (an inline comment thread) is not an anchor: the thread and the row facing it
+        // on the other side aren't at the same place in their hunk, so they would cut the hunks in different places
         const isAnchor = row => {
             const line = row.querySelector('.repos-line-content');
-            return !line || line.classList.contains('unchanged') || line.classList.contains('v-align-middle');
+            return !!line && (line.classList.contains('unchanged') || line.classList.contains('v-align-middle'));
         };
         // [hunk 0, anchor 0, hunk 1, anchor 1, ..., last hunk], each hunk a list of rows
         const split = sideRows => {
